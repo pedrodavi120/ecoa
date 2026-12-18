@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo-horizontal.svg" alt="Ecoa" width="190">
+  <img src="assets/logo-horizontal.png" alt="Ecoa" width="190">
 </p>
 
 <p align="center"><strong>Uma entrada local, reproduzível e cuidadosa para gravações ambientais.</strong></p>
