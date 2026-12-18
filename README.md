@@ -1,81 +1,68 @@
-<p align="center">
-  <img src="assets/logo-horizontal.png" alt="Ecoa" width="190">
-</p>
+<p align="center"><img src="assets/logo-horizontal.png" alt="Ecoa" width="240"></p>
 
-<p align="center"><strong>Uma entrada local, reproduzível e cuidadosa para gravações ambientais.</strong></p>
+<p align="center"><strong>Encontre gravações quebradas antes de gastar horas analisando.</strong></p>
 
-<p align="center">
-  <img src="assets/cover.png" alt="Gravador acústico passivo em uma borda de floresta ao amanhecer">
-</p>
+Ecoa é um pré-voo local para equipes de pesquisa ecoacústica. Ele percorre gravações WAV PCM e sinaliza arquivos vazios, inválidos ou com quadros PCM idênticos — problemas que podem passar despercebidos até a etapa de análise. A saída pode alimentar CI e scripts de ingestão.
 
-Ecoa é uma ferramenta de linha de comando em Rust para inspecionar e inventariar gravações WAV de monitoramento ambiental. A primeira versão valida metadados do contêiner PCM e emite JSON Lines para pipelines locais. Ela não envia áudio, não lê os valores das amostras e não classifica espécies.
+Ecoa não classifica espécies, estima biodiversidade nem tenta reparar ou apagar arquivos. Uma gravação constante pode ser silêncio legítimo; o sinal é um aviso para revisão, não um diagnóstico de falha.
 
-> **Estado:** protótipo funcional em desenvolvimento inicial. O parser cobre somente WAV RIFF com PCM inteiro e ainda não é um catalogador acústico completo.
+## Em 30 segundos
 
-## Por que existe
-
-Gravações de campo podem ser grandes, conter metadados sensíveis e alimentar análises que precisam ser reproduzíveis. Ecoa começa por uma etapa pequena e verificável: confirmar os limites do arquivo, obter parâmetros básicos de áudio e produzir um inventário legível por máquina, sem introduzir modelos ou inferências ecológicas.
-
-## O que funciona hoje
-
-- Inspeciona um arquivo WAV ou percorre recursivamente uma pasta.
-- Aceita áudio PCM inteiro de 8, 16, 24 ou 32 bits.
-- Verifica limites RIFF, chunks, canais, taxa de amostragem, alinhamento e duração.
-- Produz um objeto JSON por arquivo válido; erros vão para `stderr`.
-- Ordena os arquivos encontrados e não segue links simbólicos.
-- Usa apenas a biblioteca padrão do Rust e não faz chamadas de rede.
-
-## Início rápido
-
-Requisitos: Rust 1.75 ou superior e Cargo.
-
-```sh
-cargo run -- inspect caminho/para/gravacao.wav
-cargo run -- scan caminho/para/gravacoes
-```
-
-`scan` encontra arquivos com extensão `.wav` sem diferenciar maiúsculas de minúsculas. O comando pode emitir zero linhas se a pasta não contiver WAVs. Um arquivo inválido gera diagnóstico em `stderr`; a varredura continua pelos outros arquivos e termina com código diferente de zero se houve falha.
-
-Para instalar a versão local como comando:
+Requer Rust 1.75+.
 
 ```sh
 cargo install --path .
-ecoa inspect caminho/para/gravacao.wav
+ecoa audit ./recordings --format jsonl
 ```
 
-## Contrato da saída
+Para um inventário de arquivos escolhidos explicitamente, inclusive por `stdin`:
 
-Cada linha em `stdout` é um objeto JSON independente com estes campos:
+```sh
+ecoa audit --file-list recordings.txt --format jsonl
+find ./recordings -name '*.wav' | ecoa audit --file-list - --format jsonl
+```
 
-| Campo | Significado |
-| --- | --- |
-| `file` | Nome do arquivo em `inspect`; caminho relativo à pasta em `scan` |
-| `channels` | Número de canais informado pelo arquivo |
-| `sample_rate_hz` | Taxa de amostragem em hertz |
-| `bit_depth` | Bits por amostra PCM |
-| `frames` | Quadros completos de áudio, sem decodificar as amostras |
-| `duration_seconds` | Duração calculada a partir dos quadros e da taxa de amostragem |
+A lista usa um caminho por linha; linhas vazias e comentários iniciados por `#` são ignorados. Caminhos são resolvidos a partir do diretório atual. Ecoa não segue links simbólicos ao percorrer uma pasta.
 
-Os nomes relativos ainda podem revelar espécie, local de coleta ou unidade de pesquisa. Revise-os antes de compartilhar a saída. Veja [referência CLI](docs/cli.md) para códigos de saída e detalhes de ordenação.
+## O que é verificado
 
-## Limites da primeira versão
+- Estrutura e limites do RIFF/WAVE, chunks `fmt ` e `data`, alinhamento e tamanho declarado.
+- WAV PCM inteiro de 8, 16, 24 ou 32 bits, com um único chunk de formato e de áudio.
+- Arquivo sem quadros completos de áudio.
+- Sequência de quadros PCM byte a byte constante, reportada como aviso.
+- Uma linha JSONL por arquivo processado, incluindo achados e erros reproduzíveis.
 
-- Não lê nem converte o payload de áudio.
-- Não aceita WAV float, formatos comprimidos, FLAC, RIFX big-endian ou extensões BWF/GUANO.
-- Não calcula índices acústicos, identifica espécies ou estima biodiversidade.
-- Não remove coordenadas nem declara um conjunto de dados seguro para publicação.
+Ecoa lê o payload PCM em blocos de tamanho limitado para checar quadros; não decodifica a forma de onda nem guarda o áudio na memória. Nada é enviado pela rede, alterado ou apagado.
 
-O suporte a WAV é um subconjunto explícito do formato de contêiner, não uma implementação de todos os metadados de áudio de campo. Consulte [formatos e limites](docs/supported-formats.md) antes de depender dele em um fluxo de pesquisa.
+## CI
+
+```sh
+ecoa audit ./recordings --format jsonl
+```
+
+Saída padrão é texto. Use `--format jsonl` para automação. Erros retornam código `1`; avisos não falham por padrão. Para tratar gravações constantes como falha do gate, acrescente `--fail-on-warning`:
+
+```sh
+ecoa audit ./recordings --format jsonl --fail-on-warning
+```
+
+`0` significa que não houve erro bloqueante, `1` indica arquivo problemático ou aviso com falha configurada, e `2` indica uso inválido ou erro fatal ao abrir a entrada. JSONL contém `file`, `status`, parâmetros de áudio quando disponíveis, `code` e `message` para achados. Nomes de arquivo podem conter local ou campanha; revise antes de publicar artefatos de CI.
+
+## Limites conhecidos
+
+O primeiro corte aceita somente RIFF/WAVE PCM inteiro little-endian. Não aceita WAV float, WAVE_FORMAT_EXTENSIBLE, codecs comprimidos, RIFX, RF64, BWF, iXML ou GUANO. Ecoa não interpreta duração mínima adequada, clipping, saturação de microfone, calibração, relógio, taxa de amostragem esperada nem condições de campo. Uma forma de onda constante é um indício de revisão, não prova de gravação defeituosa.
+
+Esta ferramenta cobre uma lacuna de pré-voo observada em fluxos ecoacústicos: detectar gravações vazias ou sem dados úteis antes de consumir tempo de processamento. A motivação veio de pedidos públicos no [EMU para detectar arquivos vazios](https://github.com/QutEcoacoustics/emu/issues/425) e aceitar listas de arquivos por `stdin` ([issue #424](https://github.com/QutEcoacoustics/emu/issues/424)). São sinais de oportunidade, não prova de demanda; a hipótese ainda deve ser validada com profissionais de campo.
 
 ## Documentação
 
-- [Guia de uso e CLI](docs/cli.md)
-- [Formatos suportados e validações](docs/supported-formats.md)
+- [CLI, formatos de saída e códigos de saída](docs/cli.md)
+- [Formatos e verificações exatas](docs/supported-formats.md)
 - [Privacidade e dados de campo](docs/privacy.md)
-- [Arquitetura e invariantes](docs/architecture.md)
+- [Arquitetura e limites de memória](docs/architecture.md)
+- [Glossário](docs/glossary.md)
 - [ADR-001: escopo local e sem classificação](docs/decisions/ADR-001-scope.md)
-- [Roadmap](ROADMAP.md)
-- [Histórico de mudanças](CHANGELOG.md)
+- [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contribuição](CONTRIBUTING.md)
 
 ## Desenvolvimento
 
@@ -85,7 +72,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Fixtures de áudio são construídas em testes; gravações de pesquisa não devem ser adicionadas ao repositório. Consulte [CONTRIBUTING](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) e [SECURITY](SECURITY.md) antes de abrir uma mudança.
+Os testes constroem arquivos WAV em código dentro de `tests/` ou módulos `#[cfg(test)]`. Não adicione gravações de pesquisa ao repositório. Consulte [AGENTS.md](AGENTS.md) e [SECURITY.md](SECURITY.md).
 
 ## Licença
 

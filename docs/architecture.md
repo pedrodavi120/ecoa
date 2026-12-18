@@ -1,77 +1,32 @@
 # Arquitetura
 
-## C4 — contexto
+## Fluxo
 
 ```mermaid
 flowchart LR
-    researcher[Pesquisador ou curador] -->|arquivo local| ecoa[Ecoa CLI]
-    ecoa -->|metadados JSONL| pipeline[Pipeline local de pesquisa]
+    Researcher[Pesquisador] --> CLI[CLI Ecoa]
+    Folder[Pasta ou lista de arquivos] --> CLI
+    CLI --> Parser[Parser RIFF/WAVE]
+    Parser --> Stream[Leitura PCM por quadro]
+    Stream --> Findings[Achados estruturais e PCM constante]
+    Findings --> Text[Texto ou JSONL]
 ```
 
-Ecoa não se conecta a serviços, bancos ou classificadores. Áudio e caminhos permanecem na máquina do usuário.
-
-## C4 — contêineres
-
-O projeto é um único executável, sem serviço ou banco de dados.
-
-```mermaid
-flowchart TB
-    user[Usuário]
-    subgraph local[Máquina local]
-      cli[ecoa: parser de argumentos, descoberta, JSONL]
-      lib[Biblioteca Rust: parser RIFF/WAVE e tipos]
-      files[(Arquivos WAV)]
-      stdout[stdout: JSON Lines]
-      stderr[stderr: diagnósticos]
-    end
-    user --> cli
-    cli --> files
-    cli --> lib
-    lib --> cli
-    cli --> stdout
-    cli --> stderr
-```
-
-## C4 — componentes
-
-```mermaid
-flowchart LR
-    args[Argumentos CLI] --> dispatch[Despacho inspect / scan]
-    dispatch --> discover[Descoberta ordenada]
-    dispatch --> inspect[inspect_wav]
-    discover --> inspect
-    inspect --> reader[Leitor de cabeçalhos RIFF]
-    reader --> validation[Validação de chunks e PCM]
-    validation --> metadata[Metadados tipados]
-    metadata --> json[Serializador JSONL]
-    validation --> errors[Erros tipados]
-    errors --> stderr[Diagnósticos]
-```
-
-O caminho principal fica em `src/lib.rs`; `src/main.rs` cuida da interface de linha de comando, descoberta de arquivos, serialização de saída e códigos de processo.
-
-## Fluxo atual
-
-1. `inspect_wav` abre o arquivo e valida a assinatura RIFF/WAVE e o tamanho declarado.
-2. O leitor percorre somente cabeçalhos de chunks, valida o `fmt ` e localiza `data`.
-3. A duração é derivada de `data_bytes / block_align / sample_rate`.
-4. O CLI serializa somente metadados e o nome relativo do arquivo.
-
-O payload de áudio não é lido. O parser usa memória constante por arquivo, além dos cabeçalhos e contadores. `scan` coleta os caminhos encontrados e os ordena antes da leitura: usa O(n) memória e O(n log n) tempo para ordenação. Isso é simples e determinístico, mas não é adequado a diretórios com milhões de arquivos; processamento em lotes fica para uma necessidade demonstrada.
+O processo é local e somente de leitura. A CLI resolve a entrada e controla ordenação; o parser valida o contêiner; o verificador de sinal percorre os bytes PCM sem decodificá-los; o renderizador produz uma linha por arquivo.
 
 ## Invariantes
 
-- Todo offset e tamanho de chunk é limitado pelo tamanho RIFF e pelo tamanho real do arquivo.
-- Um arquivo precisa ter exatamente um chunk `fmt ` e um `data`; duplicatas são ambíguas e rejeitadas.
-- O formato precisa declarar PCM inteiro (`format code 1`), profundidade aceita e relações coerentes entre canais, byte rate e block alignment.
-- Nenhuma amostra, interpretação ecológica ou coordenada é escrita pelo programa.
-- A ordem da saída de `scan` é determinística para a mesma árvore de diretórios.
-- Erros não carregam conteúdo de áudio; caminhos mostrados são limitados ao nome ou à raiz relativa.
+- A validação de limites RIFF e chunks precede qualquer leitura do payload.
+- O tamanho de cada quadro é limitado pelo campo `block_align` de 16 bits, então o uso extra de memória do detector é O(tamanho do quadro), independente da duração do áudio.
+- O arquivo nunca é alterado, copiado, enviado ou apagado.
+- `PCM_CONSTANT` é aviso porque não distingue captura parada de silêncio válido.
+- Arquivos individuais com erro não encerram uma auditoria em lote; erro ao enumerar uma pasta ou ler a lista é fatal.
+- Links simbólicos não são seguidos durante a recursão.
 
-## Estratégia de testes
+## Análise de complexidade
 
-Os testes criam bytes WAV mínimos na memória. Eles cobrem metadados PCM válidos, encoding não suportado, quadros incompletos e casos de fronteira do parser. Não são necessários arquivos reais nem fixtures binárias no Git.
+Para cada gravação a auditoria faz leitura sequencial do contêiner e do trecho de áudio necessário à checagem. O tempo é O(tamanho do arquivo). O detector para ao encontrar um quadro diferente do primeiro. O uso de memória não cresce com o arquivo; a CLI mantém a lista de caminhos encontrados em memória (O(número de arquivos) para pastas/listas).
 
-## Próximas fronteiras
+## Limites
 
-Catálogos e metadados de pesquisa devem ficar separados do parser do contêiner. O contrato CLI só deve mudar junto com uma versão de esquema documentada. A leitura de GUANO/BWF e a remoção de geolocalização precisam de RFC/ADR próprio, fixtures sintéticas de teste e uma política que evite publicar coordenadas por padrão.
+Não há parser de metadados BWF/GUANO, cálculo de métricas acústicas, classificação nem correção de áudio. O contrato da CLI é 0.x e não possui versão de esquema no JSONL. Alterações de saída precisam ser registradas no changelog e acompanhadas de compatibilidade antes de 1.0.

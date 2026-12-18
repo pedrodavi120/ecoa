@@ -1,25 +1,45 @@
 # Referência da CLI
 
-## `ecoa inspect <file.wav>`
+## `ecoa audit <file.wav|directory>`
 
-Lê um único arquivo e imprime um objeto JSON em `stdout` quando o contêiner é válido. O campo `file` contém somente o nome do arquivo, nunca o caminho absoluto.
+Audita um arquivo ou percorre uma pasta recursivamente. Em pasta, somente arquivos regulares com extensão `.wav` (sem distinção de maiúsculas) são selecionados; links simbólicos não são seguidos e a ordem é lexicográfica. Um arquivo indicado diretamente é processado independentemente da extensão.
 
-## `ecoa scan <directory>`
+## `ecoa audit --file-list <path|->`
 
-Percorre subdiretórios, encontra arquivos com extensão `.wav` (case-insensitive), ordena os caminhos relativos e inspeciona cada arquivo. Links simbólicos não são seguidos. Arquivos inválidos recebem diagnóstico em `stderr`; os arquivos válidos continuam sendo emitidos em `stdout`.
+Lê uma lista UTF-8 com um caminho por linha. `-` lê a lista por `stdin`. Linhas vazias e comentários que começam com `#` após espaços são ignorados. Os caminhos são relativos ao diretório atual, não ao local do arquivo de lista. Ordem e repetições são preservadas.
 
-Uma pasta sem WAV gera zero linhas e termina com sucesso. Falha ao enumerar a pasta interrompe a operação.
+## Formato e severidade
+
+`--format text` (padrão) imprime resumo e achados legíveis. `--format jsonl` imprime um objeto JSON independente por arquivo, incluindo arquivos inválidos. Sucesso válido tem `status: ok`; achados de risco limitado têm `status: warning`; falha verificável tem `status: error`. Campos incluem `file`, `status`, parâmetros de áudio (`channels`, `sample_rate_hz`, `bit_depth`, `frames`, `duration_seconds`) e, para problemas, `code` e `message`.
+
+Códigos atuais:
+
+| Código | Severidade | Condição |
+| --- | --- | --- |
+| `WAV_INVALID` | error | Contêiner ou formato rejeitado, incluindo leitura incompleta |
+| `FILE_EMPTY` | error | Arquivo de tamanho zero |
+| `NO_AUDIO_FRAMES` | error | Dados PCM sem nenhum quadro completo |
+| `PCM_CONSTANT` | warning | Todos os quadros PCM comparados são byte a byte idênticos |
+
+`PCM_CONSTANT` não prova silêncio ou defeito. Pode sinalizar canal desconectado, gravação parada ou captura de silêncio; a decisão fica com a equipe de pesquisa.
 
 ## Códigos de saída
 
 | Código | Significado |
 | --- | --- |
-| `0` | Todos os arquivos encontrados foram inspecionados ou nenhum WAV foi encontrado |
-| `1` | Um arquivo é inválido ou ocorreu erro de leitura/varredura |
-| `2` | Uso incorreto ou o caminho de `scan` não é uma pasta |
+| `0` | Nenhum erro; avisos não bloqueiam por padrão |
+| `1` | Um ou mais erros, ou aviso sob `--fail-on-warning` |
+| `2` | Uso inválido, formato desconhecido ou falha ao ler uma entrada/lista |
 
-## Saída JSON Lines
+`--fail-on-warning` está disponível para entrada por arquivo ou pasta com `--format jsonl`. Saída JSONL usa `stdout`; diagnóstico fatal de argumentos ou leitura da lista usa `stderr`.
 
-Cada linha representa um arquivo válido e contém `file`, `channels`, `sample_rate_hz`, `bit_depth`, `frames` e `duration_seconds`. Os nomes e a ordenação são estáveis para uma mesma árvore de diretórios, mas nomes de pasta ainda podem revelar locais. Não trate o caminho como identificador anonimizado.
+## Exemplos
 
-O contrato atual não tem número de versão no objeto. Antes de adicionar, remover ou renomear campos, introduza uma versão de esquema documentada e uma estratégia de compatibilidade.
+```sh
+ecoa audit ./deployment --format jsonl
+ecoa audit recording.wav
+ecoa audit --file-list manifest.txt --format jsonl
+cat manifest.txt | ecoa audit --file-list - --format jsonl
+```
+
+Relatórios de lista podem conter caminhos fornecidos pelo usuário. Evite anexá-los a CI público se revelarem estrutura de diretórios, locais de coleta ou nomes de campanhas. O objeto JSON ainda não tem número de versão; campos de saída são considerados contrato 0.x e podem mudar antes de uma versão estável.

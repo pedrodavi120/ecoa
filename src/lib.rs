@@ -9,6 +9,7 @@ pub struct WavMetadata {
     pub bit_depth: u16,
     pub frames: u64,
     pub duration_seconds: f64,
+    pub constant_pcm: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,7 +69,7 @@ fn inspect_reader(reader: &mut (impl Read + Seek)) -> Result<WavMetadata, WavErr
     reader.seek(SeekFrom::Start(12))?;
 
     let mut format: Option<(u16, u16, u32, u32, u16)> = None;
-    let mut data_bytes: Option<u64> = None;
+    let mut data_chunk: Option<(u64, u64)> = None;
     while reader.stream_position()? + 8 <= riff_end {
         let mut chunk_header = [0_u8; 8];
         reader.read_exact(&mut chunk_header)?;
@@ -110,12 +111,12 @@ fn inspect_reader(reader: &mut (impl Read + Seek)) -> Result<WavMetadata, WavErr
                 ));
             }
             b"data" => {
-                if data_bytes.is_some() {
+                if data_chunk.is_some() {
                     return Err(WavError::InvalidFormat(
                         "multiple data chunks are ambiguous",
                     ));
                 }
-                data_bytes = Some(chunk_size);
+                data_chunk = Some((chunk_start, chunk_size));
             }
             _ => {}
         }
@@ -134,7 +135,7 @@ fn inspect_reader(reader: &mut (impl Read + Seek)) -> Result<WavMetadata, WavErr
 
     let (channels, bit_depth, sample_rate_hz, byte_rate, block_align) =
         format.ok_or(WavError::MissingChunk("fmt"))?;
-    let data_bytes = data_bytes.ok_or(WavError::MissingChunk("data"))?;
+    let (data_start, data_bytes) = data_chunk.ok_or(WavError::MissingChunk("data"))?;
     if channels == 0 || sample_rate_hz == 0 || block_align == 0 {
         return Err(WavError::InvalidFormat(
             "channels, sample rate, and block alignment must be non-zero",
@@ -168,12 +169,30 @@ fn inspect_reader(reader: &mut (impl Read + Seek)) -> Result<WavMetadata, WavErr
     }
 
     let frames = data_bytes / u64::from(block_align);
+    let constant_pcm = if frames < 2 {
+        false
+    } else {
+        reader.seek(SeekFrom::Start(data_start))?;
+        let mut first = vec![0_u8; usize::from(block_align)];
+        reader.read_exact(&mut first)?;
+        let mut frame = vec![0_u8; usize::from(block_align)];
+        let mut constant = true;
+        for _ in 1..frames {
+            reader.read_exact(&mut frame)?;
+            if frame != first {
+                constant = false;
+                break;
+            }
+        }
+        constant
+    };
     Ok(WavMetadata {
         channels,
         sample_rate_hz,
         bit_depth,
         frames,
         duration_seconds: frames as f64 / f64::from(sample_rate_hz),
+        constant_pcm,
     })
 }
 
@@ -212,12 +231,13 @@ mod tests {
     }
 
     #[test]
-    fn inspects_pcm_metadata_without_reading_or_returning_samples() {
+    fn inspects_pcm_metadata_and_detects_constant_frames() {
         let mut reader = Cursor::new(wav_with(1, 2, 48_000, 16, 4, &[0; 480]));
         let metadata = inspect_reader(&mut reader).unwrap();
         assert_eq!(metadata.channels, 2);
         assert_eq!(metadata.frames, 120);
         assert_eq!(metadata.duration_seconds, 0.0025);
+        assert!(metadata.constant_pcm);
     }
 
     #[test]
