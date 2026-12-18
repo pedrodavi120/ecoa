@@ -241,6 +241,14 @@ mod tests {
     }
 
     #[test]
+    fn does_not_flag_varying_pcm_frames_as_constant() {
+        let mut reader = Cursor::new(wav_with(1, 1, 8_000, 16, 2, &[0, 0, 1, 0]));
+        let metadata = inspect_reader(&mut reader).unwrap();
+        assert_eq!(metadata.frames, 2);
+        assert!(!metadata.constant_pcm);
+    }
+
+    #[test]
     fn rejects_non_pcm_encoding() {
         let mut reader = Cursor::new(wav_with(3, 1, 8_000, 16, 2, &[0; 2]));
         assert_eq!(
