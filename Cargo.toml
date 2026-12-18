@@ -1,0 +1,22 @@
+[package]
+name = "ecoa"
+version = "0.1.0"
+edition = "2021"
+description = "A privacy-first toolkit for inspecting environmental audio recordings"
+license = "MIT"
+repository = "https://github.com/pedrodavi120/ecoa"
+readme = "README.md"
+
+[lib]
+name = "ecoa"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ecoa"
+path = "src/main.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"

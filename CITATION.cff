@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use Ecoa in research, cite the repository and the exact release you used."
+title: "Ecoa: Environmental Audio Intake Toolkit"
+authors:
+  - name: "Pedro Davi"
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/pedrodavi120/ecoa"
+abstract: >-
+  A local-first Rust command-line tool for inspecting and inventorying
+  environmental PCM WAV recordings without decoding audio samples.
