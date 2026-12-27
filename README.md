@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/cover.png" alt="Ecoa" width="100%"></p>
+
 <p align="center"><img src="assets/logo-horizontal.png" alt="Ecoa" width="240"></p>
 
 <p align="center"><strong>Encontre gravações quebradas, saturadas ou ruidosas antes de gastar horas analisando.</strong></p>
