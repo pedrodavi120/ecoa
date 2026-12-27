@@ -1,24 +1,20 @@
 # Privacidade e dados de campo
 
-Gravações ambientais podem conter vozes, coordenadas, espécies ameaçadas e nomes internos de locais. Trate mídia e metadados como dados potencialmente sensíveis.
+Gravações ambientais e de armadilhas agrícolas podem conter vozes, coordenadas, nomes de propriedades, espécies ameaçadas e identificadores internos. Trate mídia e metadados como dados sensíveis.
 
 ## O que Ecoa faz
 
-- Processa arquivos localmente; não tem cliente HTTP, telemetria ou serviço remoto.
-- Lê cabeçalhos e metadados técnicos mínimos do contêiner; não decodifica amostras.
-- Em `inspect`, imprime apenas o nome do arquivo; em `scan`, imprime o caminho relativo à pasta selecionada.
-- Em diagnósticos, evita imprimir o caminho absoluto e o conteúdo do áudio.
+- Processa arquivos localmente; não possui cliente HTTP, telemetria ou serviço remoto.
+- Decodifica amostras apenas em streaming para calcular métricas físicas agregadas; nunca armazena ou exporta formas de onda.
+- Detecta presença de chunks `guan` (GUANO), `bext` e `LIST`/`INFO` e, sob `--check-privacy`, sinaliza `LOCATION_METADATA_PRESENT` quando encontra marcadores de localização (`loc position:`, `loc elevation:`, `gps:`, `latitude:`, `longitude:`, `gps`, `lat`, `lon`, `location:`).
+- Nunca armazena, registra ou imprime coordenadas ou valores brutos desses chunks.
+- Em `audit` de pasta, emite caminhos relativos à raiz selecionada; em diagnósticos de erro, evita expor o conteúdo do áudio.
 - Não grava nem modifica arquivos de origem.
 
 ## O que Ecoa não faz
 
-- Não inspeciona todos os chunks de metadados e não detecta coordenadas embutidas.
-- Não remove metadados, vozes, identificadores, dados de localização ou informação de espécie.
-- Não avalia risco de conservação, base legal ou autorização para publicar gravações.
-- Não torna anônimo um conjunto de dados.
+- Não realiza anonimização nem remove metadados, coordenadas, vozes ou identificadores de arquivos.
+- Não garante ausência absoluta de coordenadas em chunks desconhecidos, nomes de arquivo ou formatos proprietários.
+- A busca de marcadores `lat`/`lon` em `LIST`/`INFO` é heurística e pode gerar falsos positivos em comentários textuais comuns; ela serve como alerta conservador de revisão.
 
-Antes de publicar manifestos ou logs, revise nomes relativos de arquivo e pasta. Não adicione gravações reais, coordenadas, nomes de propriedades ou locais sensíveis a issues, pull requests ou testes.
-
-## Limites operacionais
-
-O parser valida estrutura, não origem ou intenção do arquivo. Varreduras em árvores muito grandes mantêm a lista de caminhos em memória. Use apenas diretórios que você tem autorização para ler e mantenha os dados originais nos ambientes aprovados pelo projeto de pesquisa.
+Antes de publicar manifestos ou logs em CI público, revise nomes relativos de arquivo e pasta. Não adicione gravações reais, coordenadas ou nomes de locais sensíveis a issues, PRs ou testes.

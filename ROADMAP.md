@@ -1,6 +1,6 @@
 # Roadmap
 
-O roadmap prioriza passos verificáveis antes de análise ecológica. Uma entrega só entra quando resolve um fluxo real, tem contrato documentado e não transforma saída de modelo em observação confirmada.
+O roadmap prioriza passos verificáveis antes de análise ecológica ou agronômica. Uma entrega só entra quando resolve um fluxo real, tem contrato documentado e não transforma saída de modelo em observação confirmada.
 
 ## 0.1 — Pré-voo ecoacústico local
 
@@ -11,15 +11,17 @@ O roadmap prioriza passos verificáveis antes de análise ecológica. Uma entreg
 - [x] Cobrir parser e CLI com CI.
 - [ ] Publicar a primeira tag após revisão humana e autenticação do repositório.
 
-## 0.2 — Validação com fluxos de pesquisa
+## 0.2 — Pré-voo físico para armadilhas inteligentes (acústicas e vibracionais)
 
-- [ ] Validar códigos, falsos positivos e formatos com pesquisadores ecoacústicos.
-- [ ] Confirmar fluxo de listas/manifests e contrato JSONL com integradores.
-- [ ] Medir tempo e memória em conjunto não sensível e reproduzível.
-- [ ] Avaliar validações adicionais apenas quando houver evidência de necessidade.
+- [x] I/O bufferizado (`BufReader` 64 KiB) em streaming com memória $O(1)$.
+- [x] Suporte a `IEEE_FLOAT` (32/64-bit) e `WAVE_FORMAT_EXTENSIBLE` (PCM/Float).
+- [x] Métricas físicas de sinal (clipping/runs, DC offset, crest factor, SNR dinâmico, atividade e bandas `<100 Hz`, `100–8000 Hz`, `>8000 Hz`).
+- [x] Perfis `ecoacoustic`, `trap-acoustic` e `trap-vibration` com overrides via CLI.
+- [x] Detecção de presença de chunks `guan`/`bext`/`LIST/INFO` e alerta `--check-privacy` sem vazamento de coordenadas.
+- [x] Esquema JSONL versionado (`"0.2"`) compatível com campos de topo `0.1`.
+- [ ] Validar limiares (`clipping`, `DC offset`, `crest factor`, `SNR`) em conjuntos reais não sensíveis de armadilhas MEMS e piezoelétricas.
+- [ ] Medir throughput e uso de memória em lotes grandes.
 
 ## Fora do escopo atual
 
-Classificação, índices acústicos, transcodificação e conclusões sobre biodiversidade exigem outro problema, método de referência, validação reproduzível e dados apropriados. Não serão adicionados por conveniência ao pré-voo.
-
-Identificação de espécies, índices acústicos e conclusões sobre biodiversidade ficam fora até haver método de referência, protocolo de avaliação reproduzível e dados adequados licenciados para teste.
+Classificação de espécies, índices ecológicos de biodiversidade, transcodificação, remoção/edição de chunks e inferência ML continuam fora do pré-voo até haver método de referência, protocolo de avaliação reproduzível e dados adequados licenciados para teste.
